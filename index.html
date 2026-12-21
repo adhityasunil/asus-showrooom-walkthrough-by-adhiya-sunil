@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="description" content="Walk through the ROG Store in your browser.">
+<title>ASUS SHOWROOOM WALKTHROUGH - by Adhiya Sunil</title>
+<style>
+  * { box-sizing: border-box; }
+  :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #0b0b13; color: #f6f3ff; }
+  body { margin: 0; overflow: hidden; }
+  canvas { display: block; width: 100vw; height: 100dvh; background: #0b0b13; touch-action: none; outline: none; }
+  #loading { position: fixed; inset: 0; display: grid; place-items: center; padding: 24px;
+    background: linear-gradient(90deg, rgba(10,9,20,.93), rgba(10,9,20,.49)),
+    #151121 url("preview.png") center / cover no-repeat; }
+  #loading[hidden] { display: none; }
+  .panel { width: min(100%, 400px); padding: 26px; border: 1px solid #484055;
+    border-radius: 14px; background: #14121eea; box-shadow: 0 16px 52px #05040baa; }
+  h1 { margin: 0 0 12px; font-size: clamp(1.8rem,5vw,2.6rem); line-height: 1.02; }
+  p { margin: 0 0 18px; color: #d1c9dd; line-height: 1.55; }
+  progress { display: block; width: 100%; height: 10px; accent-color: #bd53ec; }
+  button { font: inherit; padding: 8px 15px; border: 1px solid #756080; color: inherit;
+    background: #352640; border-radius: 6px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div style="position:fixed;top:16px;right:16px;z-index:1;pointer-events:none;padding:8px 12px;border-radius:7px;background:#100d18dc;color:#f6f3ff;font:14px system-ui,sans-serif;max-width:calc(100% - 32px)">ASUS SHOWROOOM WALKTHROUGH - by Adhiya Sunil</div>
+<canvas id="store" tabindex="0" aria-label="Interactive walkthrough of the ROG Store"></canvas>
+<section id="loading" aria-label="Loading walkthrough">
+  <div class="panel">
+    <h1>ASUS SHOWROOOM WALKTHROUGH - by Adhiya Sunil</h1>
+    <p id="status" role="status">Loading the walkthrough…</p>
+    <progress id="progress" max="1" value="0" aria-label="Walkthrough loading progress"></progress>
+    <button id="retry" hidden type="button">Reload page</button>
+  </div>
+</section>
+<script>
+const canvas = document.getElementById('store');
+const loading = document.getElementById('loading');
+const status = document.getElementById('status');
+const progress = document.getElementById('progress');
+const retry = document.getElementById('retry');
+retry.addEventListener('click', () => location.reload());
+
+function startLoader(url) {
+  return new Promise((resolve, reject) => {
+    const tag = document.createElement('script');
+    tag.src = url;
+    tag.onload = resolve;
+    tag.onerror = () => reject(new Error('The Unity loader could not be downloaded.'));
+    document.head.appendChild(tag);
+  });
+}
+
+async function loadChunks(manifest, url) {
+  const files = manifest[url];
+  if (!files) return url;
+  const parts = new Array(files.length);
+  let next = 0;
+  let completed = 0;
+  await Promise.all(Array.from({length: Math.min(files.length, 3)}, async () => {
+    while (next < files.length) {
+      const index = next++;
+      const response = await fetch(files[index]);
+      if (!response.ok) throw new Error('The scene download was interrupted.');
+      parts[index] = await response.blob();
+      progress.value = .55 * ++completed / files.length;
+    }
+  }));
+  return URL.createObjectURL(new Blob(parts, {type: 'application/octet-stream'}));
+}
+
+async function start() {
+  if (!document.createElement('canvas').getContext('webgl2')) {
+    throw new Error('This browser could not start WebGL 2. Try an updated browser with graphics acceleration.');
+  }
+  const assets = {
+    dataUrl: 'Build/ROG Store Web-sha131f4308fe.data.unityweb',
+    frameworkUrl: 'Build/ROG Store Web-sha1bfc1a7e5b.framework.js.unityweb',
+    codeUrl: 'Build/ROG Store Web-sha4e5d4bcb6a.wasm.unityweb'
+  };
+  const manifestResponse = await fetch('web-assets.json?v=73544cbd78');
+  const manifest = manifestResponse.ok ? await manifestResponse.json() : {};
+  for (const key of Object.keys(assets)) assets[key] = await loadChunks(manifest, assets[key]);
+  await startLoader('Build/ROG Store Web-shac13bdb34e8.loader.js');
+  const minProgress = progress.value;
+  const instance = await createUnityInstance(canvas, {
+    ...assets,
+    streamingAssetsUrl: 'StreamingAssets',
+    companyName: "Store Walkthrough",
+    productName: "ROG Store Walkthrough",
+    productVersion: "1.0",
+    devicePixelRatio: 1,
+    cacheControl: () => 'no-store',
+  }, value => { progress.value = minProgress + (1 - minProgress) * value; });
+  for (const asset of Object.values(assets)) {
+    if (asset.startsWith('blob:')) URL.revokeObjectURL(asset);
+  }
+  loading.hidden = true;
+  canvas.focus();
+  window.rogStoreReady = true;
+}
+
+start().catch(error => {
+  console.error(error);
+  status.textContent = error.message || 'The walkthrough could not start. Reload the page to try again.';
+  progress.hidden = true;
+  retry.hidden = false;
+});
+</script>
+</body>
+</html>
